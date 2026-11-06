@@ -222,6 +222,37 @@ def _upgrade_0005(connection: Connection) -> None:
     )
 
 
+def _upgrade_0006(connection: Connection) -> None:
+    """Bulk ticket grants history and promo-code -> tickets links. Both tables are new, nothing is altered."""
+    for statement in (
+        """
+        CREATE TABLE IF NOT EXISTS ext_kiro_wheel_batches (
+            batch_id VARCHAR(32) PRIMARY KEY,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            kind VARCHAR(16) NOT NULL DEFAULT 'bulk',
+            audience VARCHAR(32) NOT NULL,
+            spins INTEGER NOT NULL,
+            comment VARCHAR(200) NOT NULL DEFAULT '',
+            matched INTEGER NOT NULL DEFAULT 0,
+            granted INTEGER NOT NULL DEFAULT 0,
+            skipped INTEGER NOT NULL DEFAULT 0
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_ext_kiro_wheel_batches_created ON ext_kiro_wheel_batches (created_at)",
+        """
+        CREATE TABLE IF NOT EXISTS ext_kiro_wheel_promo (
+            code VARCHAR(64) PRIMARY KEY,
+            spins INTEGER NOT NULL,
+            ignore_cap BOOLEAN NOT NULL DEFAULT TRUE,
+            active BOOLEAN NOT NULL DEFAULT TRUE,
+            note VARCHAR(200) NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """,
+    ):
+        connection.execute(text(statement))
+
+
 MIGRATIONS = [
     Migration(
         id=f"{PLUGIN_ID}.0001_initial",
@@ -247,6 +278,11 @@ MIGRATIONS = [
         id=f"{PLUGIN_ID}.0005_prize_audience",
         description="Wheel of fortune: prize audiences (no subscription / trial / paid tariffs)",
         upgrade=_upgrade_0005,
+    ),
+    Migration(
+        id=f"{PLUGIN_ID}.0006_bulk_and_promo_tickets",
+        description="Wheel of fortune: bulk ticket grant history and tickets for promo code activations",
+        upgrade=_upgrade_0006,
     ),
 ]
 

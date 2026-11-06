@@ -33,6 +33,14 @@ const ERRORS = {
   audience_empty: "Выберите хотя бы одну категорию игроков, которым доступен приз",
   audience_segment_unsupported: "Эта категория не подходит для выбранного типа приза",
   invalid_audience_tariff: "Один из выбранных тарифов не найден в Minishop",
+  invalid_spins: "Количество билетов: от 1 до 100",
+  invalid_batch_id: "Некорректный идентификатор пакета",
+  no_recipients: "Нет получателей: под условия никто не подошёл",
+  too_many_refs: "В списке больше 5000 пользователей",
+  too_many_recipients: "Получателей больше 20000, сузьте аудиторию или разбейте на части",
+  promo_not_found: "Такого промокода нет в Минишопе. Сначала создайте его в разделе «Промокоды»",
+  invalid_promo_code: "Некорректный промокод (до 64 символов, без пробелов)",
+  promo_link_not_found: "Привязка уже удалена",
   invalid_convert_tariff: "Тариф для замены пробного периода не найден или не годится (нужен помесячный тариф)",
 };
 
@@ -105,6 +113,14 @@ const STYLE = `
 .kwa-msg{padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.1)}
 .kwa-scroll{overflow-x:auto}
 `;
+
+const BULK_AUDIENCES = [
+  ["all", "Все пользователи (кроме заблокированных)"],
+  ["paid", "С платной подпиской"],
+  ["trial", "На пробном периоде"],
+  ["none", "Без активной подписки"],
+  ["list", "Список пользователей (ниже)"],
+];
 
 const ICON = { nothing: "🍀", days: "📅", traffic: "📶", premium: "⚡", balance: "💰", discount: "🏷️", gift_code: "🎁", manual: "🏆" };
 
@@ -372,6 +388,40 @@ function mountSettings(target) {
         <label>Сколько вращений<input data-grant-count type="number" min="1" max="100" value="1"></label>
       </div><div class="kwa-actions"><button type="button" class="kwa-btn kwa-primary" data-grant>Выдать</button></div></div>
 
+      <div class="kwa-card"><h3>Массовое начисление билетов</h3>
+        <p class="kwa-muted" style="margin:0 0 10px">Бонусные вращения для целой аудитории или списка пользователей. Заблокированные пропускаются.
+          Сначала нажмите «Проверить»: счётчик покажет, сколько человек подходит, ничего не записывая. Повторная отправка
+          того же запроса после сбоя связи не начислит билеты дважды.</p>
+        <div data-bulk-form class="kwa-form">
+          <label>Кому<select data-bulk-audience>${BULK_AUDIENCES.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select></label>
+          <label>Билетов каждому<input data-bulk-spins type="number" min="1" max="100" value="1"></label>
+          <label data-bulk-refs-wrap hidden style="grid-column:1/-1">Список: ID, Telegram ID, @username или ms_… (по одному в строке или через запятую, до 5000)
+            <textarea data-bulk-refs rows="4"></textarea></label>
+          <label style="grid-column:1/-1">Комментарий (виден получателям в уведомлении, до 200 символов)<input data-bulk-comment maxlength="200"></label>
+          <label class="kwa-check"><input type="checkbox" data-bulk-notify checked> Уведомить в Telegram</label>
+          <label class="kwa-check"><input type="checkbox" data-bulk-ignorecap> Игнорировать лимит накопления</label>
+        </div>
+        <div class="kwa-actions">
+          <button type="button" class="kwa-btn" data-bulk-check>Проверить</button>
+          <button type="button" class="kwa-btn kwa-primary" data-bulk-run>Начислить</button>
+        </div>
+        <div data-bulk-out class="kwa-muted" style="margin-top:10px"></div>
+        <h3 style="margin:16px 0 8px;font-size:13px">История начислений</h3>
+        <div data-bulk-history class="kwa-scroll"><p class="kwa-muted">Загрузка…</p></div></div>
+
+      <div class="kwa-card"><h3>Билеты за промокод</h3>
+        <p class="kwa-muted" style="margin:0 0 10px">Создайте код в Минишопе (раздел «Промокоды», любой бонус, например +1 день), затем привяжите его здесь.
+          Билеты начисляются в течение минуты после активации, только за активации после привязки.</p>
+        <div data-promo-body class="kwa-scroll"><p class="kwa-muted">Загрузка…</p></div>
+        <div data-promo-form class="kwa-form" style="margin-top:12px;align-items:end">
+          <label>Промокод из Минишопа<input data-promo-code maxlength="64" placeholder="SPRING"></label>
+          <label>Билетов за активацию<input data-promo-spins type="number" min="1" max="100" value="1"></label>
+          <label>Заметка<input data-promo-note maxlength="200"></label>
+          <label class="kwa-check"><input type="checkbox" data-promo-ignorecap checked> Игнорировать лимит накопления</label>
+          <label class="kwa-check"><input type="checkbox" data-promo-active checked> Активна</label>
+        </div>
+        <div class="kwa-actions"><button type="button" class="kwa-btn kwa-primary" data-promo-save>Привязать / сохранить</button></div></div>
+
       <div class="kwa-card"><h3>Последние вращения</h3>${d.recent.length ? `<div class="kwa-scroll"><table class="kwa-table">
         <tr><th>Когда</th><th>Пользователь</th><th>Приз</th><th>Статус</th></tr>
         ${d.recent
@@ -406,6 +456,8 @@ function mountSettings(target) {
     root.querySelector("[data-starter]").addEventListener("click", addStarter);
     root.querySelector("[data-grant]").addEventListener("click", grantSpins);
     bindLog();
+    bindBulk();
+    bindPromo();
     root.querySelectorAll("[data-edit]").forEach((b) =>
       b.addEventListener("click", () => openEditor(d.prizes.find((p) => String(p.id) === b.dataset.edit)))
     );
@@ -762,6 +814,203 @@ function mountSettings(target) {
       e.target.disabled = false;
     });
     loadLog();
+  }
+
+  const fmtDate = (iso) =>
+    new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+
+  function bulkBody(extra) {
+    const q = (sel) => root.querySelector(sel);
+    const audience = q("[data-bulk-audience]").value;
+    return {
+      audience,
+      spins: Number(q("[data-bulk-spins]").value),
+      comment: q("[data-bulk-comment]").value.trim(),
+      notify: q("[data-bulk-notify]").checked,
+      ignore_cap: q("[data-bulk-ignorecap]").checked,
+      refs: audience === "list" ? q("[data-bulk-refs]").value : [],
+      ...extra,
+    };
+  }
+
+  function bulkSummary(res) {
+    const parts = [`подходит получателей: <b>${esc(res.matched)}</b>`];
+    if (res.banned_skipped) parts.push(`заблокированных пропущено: ${esc(res.banned_skipped)}`);
+    let html = parts.join(" · ");
+    if (res.sample && res.sample.length) html += `<br>Например: ${res.sample.map(esc).join(", ")}${res.matched > res.sample.length ? "…" : ""}`;
+    if (res.unresolved_count) {
+      html += `<br><span style="color:#e5484d">Не найдено (${esc(res.unresolved_count)}): ${res.unresolved.map(esc).join(", ")}${res.unresolved_count > res.unresolved.length ? "…" : ""}</span>`;
+    }
+    return html;
+  }
+
+  async function loadBulkHistory() {
+    const box = root.querySelector("[data-bulk-history]");
+    if (!box) return;
+    try {
+      const res = await api("/spins/bulk/history");
+      box.innerHTML = res.batches.length
+        ? `<table class="kwa-table"><tr><th>Когда</th><th>Кому</th><th>Билетов</th><th>Подошло</th><th>Начислено</th><th>Комментарий</th></tr>${res.batches
+            .map(
+              (b) => `<tr><td>${esc(fmtDate(b.at))}</td><td>${esc(b.audience_label)}</td><td>${esc(b.spins)}</td><td>${esc(b.matched)}</td>
+                <td>${esc(b.granted)}${b.skipped ? ` <span class="kwa-muted">(уже было: ${esc(b.skipped)})</span>` : ""}</td>
+                <td class="kwa-muted">${esc(b.comment)}</td></tr>`
+            )
+            .join("")}</table>`
+        : `<p class="kwa-muted">Массовых начислений ещё не было</p>`;
+    } catch (err) {
+      box.innerHTML = `<p class="kwa-muted">Не удалось загрузить историю: ${esc(err.message)}</p>`;
+    }
+  }
+
+  function bindBulk() {
+    const q = (sel) => root.querySelector(sel);
+    const out = q("[data-bulk-out]");
+    const form = q("[data-bulk-form]");
+    const draft = cache.bulk || (cache.bulk = {});
+    const fields = { audience: "[data-bulk-audience]", spins: "[data-bulk-spins]", comment: "[data-bulk-comment]", refs: "[data-bulk-refs]" };
+    const checks = { notify: "[data-bulk-notify]", ignore_cap: "[data-bulk-ignorecap]" };
+    for (const [k, sel] of Object.entries(fields)) if (draft[k] != null) q(sel).value = draft[k];
+    for (const [k, sel] of Object.entries(checks)) if (draft[k] != null) q(sel).checked = draft[k];
+    const syncRefs = () => (q("[data-bulk-refs-wrap]").hidden = q("[data-bulk-audience]").value !== "list");
+    syncRefs();
+    const keep = () => {
+      for (const [k, sel] of Object.entries(fields)) draft[k] = q(sel).value;
+      for (const [k, sel] of Object.entries(checks)) draft[k] = q(sel).checked;
+      syncRefs();
+    };
+    form.addEventListener("input", keep);
+    form.addEventListener("change", keep);
+
+    q("[data-bulk-check]").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      out.textContent = "Считаю…";
+      try {
+        const res = await api("/spins/bulk", "POST", bulkBody({ dry_run: true }));
+        out.innerHTML = `${bulkSummary(res)}<br>Всего будет начислено: <b>${esc(res.total_spins)}</b> ${plural(res.total_spins, "билет", "билета", "билетов")} (ничего не записано).`;
+      } catch (err) {
+        out.textContent = err.message;
+      }
+      e.target.disabled = false;
+    });
+
+    q("[data-bulk-run]").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      try {
+        const body = bulkBody({});
+        const plan = await api("/spins/bulk", "POST", { ...body, dry_run: true });
+        if (!plan.matched) {
+          out.innerHTML = `Нет получателей. ${bulkSummary(plan)}`;
+          return;
+        }
+        const ask = `Начислить по ${body.spins} ${plural(body.spins, "билету", "билета", "билетов")} ${plan.matched} получателям?\nВсего: ${plan.total_spins} ${plural(plan.total_spins, "билет", "билета", "билетов")}.` +
+          `${body.notify ? "\nКаждому уйдёт уведомление в Telegram." : ""}${body.ignore_cap ? "\nЛимит накопления игнорируется." : ""}`;
+        if (!confirm(ask)) return;
+        // The same request keeps the same batch id until it succeeds, so a retry after a network error cannot double-grant.
+        const sig = JSON.stringify(body);
+        if (!cache.bulkBatch || cache.bulkBatch.sig !== sig) {
+          cache.bulkBatch = { sig, id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("") };
+        }
+        out.textContent = "Начисляю…";
+        const res = await api("/spins/bulk", "POST", { ...body, batch_id: cache.bulkBatch.id });
+        cache.bulkBatch = null;
+        out.innerHTML = `Готово. Подошло: <b>${esc(res.matched)}</b> · начислено: <b>${esc(res.granted)}</b>` +
+          `${res.already ? ` · уже было начислено ранее: ${esc(res.already)}` : ""}` +
+          `${res.clipped ? ` · часть билетов обрезана лимитом накопления: ${esc(res.clipped)} чел.` : ""}` +
+          `${res.notify ? "<br>Уведомления отправляются в фоне (около 15 в секунду)." : ""}` +
+          `${res.unresolved_count ? `<br>${bulkSummary({ matched: res.matched, unresolved: res.unresolved, unresolved_count: res.unresolved_count, sample: [] })}` : ""}`;
+        await loadBulkHistory();
+      } catch (err) {
+        out.textContent = `${err.message}${cache.bulkBatch ? ". Можно нажать «Начислить» ещё раз: повтор безопасен." : ""}`;
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+    loadBulkHistory();
+  }
+
+  async function loadPromo() {
+    const box = root.querySelector("[data-promo-body]");
+    if (!box) return;
+    try {
+      const res = await api("/promo");
+      cache.promos = res.promos;
+      box.innerHTML = res.promos.length
+        ? `<table class="kwa-table"><tr><th>Код</th><th>Билетов</th><th>Лимит</th><th>Активна</th><th>Активаций</th><th>Начислено</th><th></th></tr>${res.promos
+            .map(
+              (m) => `<tr${m.active ? "" : ' class="kwa-off"'}><td><code>${esc(m.code)}</code>${m.note ? `<br><span class="kwa-muted">${esc(m.note)}</span>` : ""}
+                ${m.in_shop ? "" : `<br><span style="color:#e5484d">Кода нет в Минишопе: билеты не начисляются</span>`}</td>
+                <td>${esc(m.spins)}</td><td class="kwa-muted">${m.ignore_cap ? "игнорируется" : "действует"}</td>
+                <td><input type="checkbox" data-promo-toggle="${esc(m.code)}" ${m.active ? "checked" : ""}></td>
+                <td>${esc(m.activations)}</td><td>${esc(m.granted)}</td>
+                <td style="white-space:nowrap"><button type="button" class="kwa-btn" data-promo-edit="${esc(m.code)}">Изменить</button>
+                <button type="button" class="kwa-btn kwa-danger" data-promo-del="${esc(m.code)}">✕</button></td></tr>`
+            )
+            .join("")}</table>`
+        : `<p class="kwa-muted">Привязок пока нет</p>`;
+      box.querySelectorAll("[data-promo-toggle]").forEach((cb) =>
+        cb.addEventListener("change", async () => {
+          const m = cache.promos.find((x) => x.code === cb.dataset.promoToggle);
+          try {
+            await api("/promo", "POST", { ...m, active: cb.checked });
+          } catch (err) {
+            alert(err.message);
+          }
+          loadPromo();
+        })
+      );
+      box.querySelectorAll("[data-promo-edit]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const m = cache.promos.find((x) => x.code === b.dataset.promoEdit);
+          const q = (sel) => root.querySelector(sel);
+          q("[data-promo-code]").value = m.code;
+          q("[data-promo-spins]").value = m.spins;
+          q("[data-promo-note]").value = m.note || "";
+          q("[data-promo-ignorecap]").checked = m.ignore_cap;
+          q("[data-promo-active]").checked = m.active;
+          q("[data-promo-code]").focus();
+        })
+      );
+      box.querySelectorAll("[data-promo-del]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          if (!confirm(`Отвязать код ${b.dataset.promoDel}? Уже начисленные билеты останутся, сам код в Минишопе не меняется.`)) return;
+          try {
+            await api(`/promo/${encodeURIComponent(b.dataset.promoDel)}`, "DELETE");
+          } catch (err) {
+            alert(err.message);
+          }
+          loadPromo();
+        })
+      );
+    } catch (err) {
+      box.innerHTML = `<p class="kwa-muted">Не удалось загрузить привязки: ${esc(err.message)}</p>`;
+    }
+  }
+
+  function bindPromo() {
+    const q = (sel) => root.querySelector(sel);
+    q("[data-promo-save]").addEventListener("click", async (e) => {
+      const code = q("[data-promo-code]").value.trim();
+      if (!code) return;
+      e.target.disabled = true;
+      try {
+        await api("/promo", "POST", {
+          code,
+          spins: Number(q("[data-promo-spins]").value),
+          note: q("[data-promo-note]").value.trim(),
+          ignore_cap: q("[data-promo-ignorecap]").checked,
+          active: q("[data-promo-active]").checked,
+        });
+        q("[data-promo-code]").value = "";
+        q("[data-promo-note]").value = "";
+        await loadPromo();
+      } catch (err) {
+        alert(err.message);
+      }
+      e.target.disabled = false;
+    });
+    loadPromo();
   }
 
   async function grantSpins(e) {

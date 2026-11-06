@@ -7,8 +7,10 @@ Spins cannot be bought: they are granted daily, per successful payment, or by an
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
+import html
 import json
 import logging
 import traceback
@@ -28,6 +30,7 @@ from bot.app.web.context import (
     get_subscription_service,
 )
 from bot.app.web.session import extract_authenticated_user_id
+from bot.infra.events import PROMO_CODE_APPLIED, subscribe
 from bot.plugins.extensions.contracts import (
     DurableSubscription,
     ExtensionContributions,
@@ -37,7 +40,7 @@ from bot.plugins.extensions.contracts import (
 )
 from bot.plugins.spec import WEB_SCOPE_WEBAPP, Plugin, PluginContext
 
-from . import daily, diag, logic
+from . import bulk, daily, diag, logic, promo
 from .presets import STARTER_PRIZES
 from .logic import (
     WheelError,
@@ -426,9 +429,14 @@ def _spins_word(n: int) -> str:
     return "бонусных вращений"
 
 
-async def _send_user_message(bot: Any, settings: Any, telegram_id: int, message: str) -> None:
+async def _send_user_message(
+    bot: Any, settings: Any, telegram_id: int, message: str, *, html_mode: bool = False
+) -> None:
     if bot is not None:
-        await bot.send_message(telegram_id, message, disable_web_page_preview=True)
+        if html_mode:
+            await bot.send_message(telegram_id, message, parse_mode="HTML", disable_web_page_preview=True)
+        else:
+            await bot.send_message(telegram_id, message, disable_web_page_preview=True)
         return
     token = str(getattr(settings, "BOT_TOKEN", "") or "")
     if not token:
@@ -436,14 +444,43 @@ async def _send_user_message(bot: Any, settings: Any, telegram_id: int, message:
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
         async with http.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": telegram_id, "text": message, "disable_web_page_preview": True},
+            json={
+                "chat_id": telegram_id,
+                "text": message,
+                "disable_web_page_preview": True,
+                **({"parse_mode": "HTML"} if html_mode else {}),
+            },
         ) as response:
             if response.status != 200:
                 raise RuntimeError(f"telegram_http_{response.status}")
 
 
+def _tickets_word(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return "билет"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "билета"
+    return "билетов"
+
+
+def _spins_message(spins: int, reason: str, note: str | None = None) -> tuple[str, bool]:
+    """Text of the "you got bonus spins" message and whether it is HTML (bulk / promo carry admin-set text)."""
+    tail = "Откройте приложение и крутите колесо: выигрыши ждут в разделе «Колесо удачи»."
+    if reason == "promo":
+        code = html.escape(str(note or ""))
+        return f"🎟 Промокод <code>{code}</code>: +{spins} {_tickets_word(spins)} в Колесе удачи.\n{tail}", True
+    head = "🎡 Спасибо за оплату!" if reason == "payment" else "🎁 Вам подарок!"
+    message = f"{head} Вам начислено {spins} {_spins_word(spins)} в Колесе удачи.\n"
+    if reason == "bulk":
+        comment = bulk.clean_comment(note)
+        if comment:
+            message += f"<i>{html.escape(comment)}</i>\n"
+        return message + tail, True
+    return message + tail, False
+
+
 async def _notify_spins(
-    session: Any, bot: Any, settings: Any, user_id: int, spins: int, reason: str
+    session: Any, bot: Any, settings: Any, user_id: int, spins: int, reason: str, note: str | None = None
 ) -> None:
     """Tell the player about new bonus spins; a delivery failure never undoes the grant."""
     try:
@@ -452,12 +489,8 @@ async def _notify_spins(
         )
         if not telegram_id:
             return
-        head = "🎡 Спасибо за оплату!" if reason == "payment" else "🎁 Вам подарок!"
-        message = (
-            f"{head} Вам начислено {spins} {_spins_word(spins)} в Колесе удачи.\n"
-            "Откройте приложение и крутите колесо: выигрыши ждут в разделе «Колесо удачи»."
-        )
-        await _send_user_message(bot, settings, int(telegram_id), message)
+        message, as_html = _spins_message(spins, reason, note)
+        await _send_user_message(bot, settings, int(telegram_id), message, html_mode=as_html)
     except Exception:  # noqa: BLE001
         logger.warning("kiro-wheel: bonus spins notification skipped")
 
@@ -789,17 +822,7 @@ async def admin_grant_spins(request: web.Request) -> web.Response:
     if not 1 <= spins <= 100:
         raise WheelError("invalid_spins")
     async with get_session_factory(request)() as session:
-        if ref.startswith("ms_"):
-            user_id = await session.scalar(text("select user_id from users where minishop_id = :r"), {"r": ref})
-        elif ref.lstrip("@") and not ref.lstrip("-").isdigit():
-            user_id = await session.scalar(
-                text("select user_id from users where lower(username) = lower(:r)"), {"r": ref.lstrip("@")}
-            )
-        else:
-            user_id = await session.scalar(
-                text("select user_id from users where user_id = :r or telegram_id = :r limit 1"),
-                {"r": int(ref or 0)},
-            )
+        user_id = await bulk.resolve_user_id(session, ref)
         if user_id is None:
             raise WheelError("user_not_found", 404)
         config = await load_config(session)
@@ -811,6 +834,73 @@ async def admin_grant_spins(request: web.Request) -> web.Response:
         await _notify_spins(session, get_bot(request), get_settings(request), int(user_id), spins, "admin")
     await _log(request, "info", "admin_spins_granted", status=200, user_id=int(user_id), spins=spins)
     return _ok({"user_id": user_id, "spins": spins})
+
+
+async def admin_bulk_spins(request: web.Request) -> web.Response:
+    """Bulk grant by audience or by a list of users; ``dry_run`` only counts. Notifications run in the background."""
+    _admin(request)
+    body = await _json_body(request)
+    factory = get_session_factory(request)
+    async with factory() as session:
+        config = await load_config(session)
+    result = await bulk.run(factory, config, body)
+    if result["dry_run"]:
+        return _ok(result)
+    granted_ids = result.pop("granted_ids")
+    notify = bool(body.get("notify", True))
+    if notify and granted_ids:
+        bot, settings = get_bot(request), get_settings(request)
+        message, as_html = _spins_message(result["spins"], "bulk", result.pop("comment", ""))
+
+        async def send(telegram_id: int) -> None:
+            await _send_user_message(bot, settings, telegram_id, message, html_mode=as_html)
+
+        bulk.spawn(bulk.notify_many(factory, granted_ids, send))
+    result.pop("comment", None)
+    result["notify"] = bool(notify and granted_ids)
+    await _log(
+        request, "info", "bulk_spins_granted", status=200,
+        batch_id=result["batch_id"], audience=str(body.get("audience")), spins=result["spins"],
+        matched=result["matched"], granted=result["granted"], already=result["already"],
+        clipped=result["clipped"], notify=result["notify"], ignore_cap=bool(body.get("ignore_cap")),
+    )
+    return _ok(result)
+
+
+async def admin_bulk_history(request: web.Request) -> web.Response:
+    _admin(request)
+    async with get_session_factory(request)() as session:
+        rows = await bulk.history(session)
+    return _ok({"batches": rows})
+
+
+async def admin_promo_list(request: web.Request) -> web.Response:
+    _admin(request)
+    async with get_session_factory(request)() as session:
+        rows = await promo.list_mappings(session)
+    return _ok({"promos": rows})
+
+
+async def admin_promo_save(request: web.Request) -> web.Response:
+    _admin(request)
+    body = await _json_body(request)
+    async with get_session_factory(request)() as session:
+        saved = await promo.upsert_mapping(session, body)
+        await session.commit()
+    await _log(request, "info", "promo_link_saved", status=200, **saved)
+    return _ok(saved)
+
+
+async def admin_promo_delete(request: web.Request) -> web.Response:
+    _admin(request)
+    code = request.match_info["code"]
+    async with get_session_factory(request)() as session:
+        removed = await promo.delete_mapping(session, code)
+        await session.commit()
+    if not removed:
+        raise WheelError("promo_link_not_found", 404)
+    await _log(request, "info", "promo_link_deleted", status=200, code=code.upper()[:64])
+    return _ok()
 
 
 async def admin_logs(request: web.Request) -> web.Response:
@@ -918,6 +1008,36 @@ async def _on_payment(op: OperationContext, payload: dict[str, Any]) -> dict[str
     return {"added": spins if added else 0}
 
 
+def _promo_notifier(ctx: PluginContext) -> promo.Notify:
+    """Telegram notices for freshly granted promo tickets: throttled, in the background, best-effort."""
+
+    async def notify(items: list[tuple[int, str, int]]) -> None:
+        factory = ctx.require_session_factory()
+
+        async def deliver() -> None:
+            for user_id, code, spins in items:
+                try:
+                    async with factory() as session:
+                        await _notify_spins(session, ctx.bot, ctx.settings, user_id, spins, "promo", code)
+                except Exception:  # noqa: BLE001
+                    logger.warning("kiro-wheel: promo notice skipped")
+                await asyncio.sleep(1 / bulk.NOTIFY_PER_SECOND)
+
+        bulk.spawn(deliver())
+
+    return notify
+
+
+async def _promo_sync_job(op: OperationContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Safety net: pays out promo activations the event hook missed (or that Core had not committed yet)."""
+    op.assert_current()
+    factory = op.runtime.require_session_factory()
+    result = await promo.sync_promo_tickets(factory, None, _promo_notifier(op.runtime))
+    if result.get("granted"):
+        await diag.record(factory, "info", "promo_tickets_granted", detail=result)
+    return result
+
+
 async def _view_policy(context: UserContext, view_id: str) -> bool:
     config = await load_config(context.session)
     return bool(config["enabled"])
@@ -925,16 +1045,31 @@ async def _view_policy(context: UserContext, view_id: str) -> bool:
 
 class KiroWheelPlugin(Plugin):
     name = PLUGIN_ID
-    version = "1.8.0"
+    version = "1.9.0"
     plugin_api_min_version = 1
     plugin_api_max_version = 1
 
     def migrations(self):
         return MIGRATIONS
 
+    def setup(self, ctx: PluginContext) -> None:
+        # In-process hint that a promo code was just applied. Core emits it before its transaction commits, so
+        # the run is delayed; the actual payout is ledger-driven (promo.sync_promo_tickets) and the periodic
+        # job catches anything this misses. The handler never raises.
+        async def on_promo_applied(event_name: str, payload: dict[str, Any]) -> None:
+            promo.schedule_sync(ctx.require_session_factory, _promo_notifier(ctx), bulk.spawn)
+
+        subscribe(PROMO_CODE_APPLIED, on_promo_applied)
+
     def extensions(self, ctx: PluginContext) -> ExtensionContributions:
         return ExtensionContributions(
-            jobs=(JobHandler(id="payment-spins", run=_on_payment, timeout_seconds=30, max_attempts=10),),
+            jobs=(
+                JobHandler(id="payment-spins", run=_on_payment, timeout_seconds=30, max_attempts=10),
+                JobHandler(
+                    id="promo-tickets-sync", run=_promo_sync_job, timeout_seconds=55, max_attempts=1,
+                    interval_seconds=60,
+                ),
+            ),
             events=(DurableSubscription(event="payment.succeeded", job="payment-spins"),),
             view_policy=_view_policy,
             permissions=frozenset({"rewards.days", "rewards.traffic", "rewards.balance"}),
@@ -960,6 +1095,11 @@ class KiroWheelPlugin(Plugin):
         router.add_post(f"{ADMIN}/images", _guard(admin_upload_image))
         router.add_post(f"{ADMIN}/presets/starter", _guard(admin_add_starter_prizes))
         router.add_post(f"{ADMIN}/spins", _guard(admin_grant_spins))
+        router.add_post(f"{ADMIN}/spins/bulk", _guard(admin_bulk_spins))
+        router.add_get(f"{ADMIN}/spins/bulk/history", _guard(admin_bulk_history))
+        router.add_get(f"{ADMIN}/promo", _guard(admin_promo_list))
+        router.add_post(f"{ADMIN}/promo", _guard(admin_promo_save))
+        router.add_delete(ADMIN + "/promo/{code}", _guard(admin_promo_delete))
         router.add_get(f"{ADMIN}/logs", _guard(admin_logs))
         router.add_get(f"{ADMIN}/logs/download", _guard(admin_logs_download))
         router.add_post(f"{ADMIN}/logs/clear", _guard(admin_logs_clear))

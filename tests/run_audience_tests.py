@@ -372,7 +372,7 @@ async def main() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(storage._upgrade_0005)
     ok({r["title"]: r["params"] for r in await prizes_all()} == {r["title"]: r["params"] for r in rows.values()}, "migration is repeatable (no change on the second run)")
-    ok(storage.MIGRATIONS[-1].id == "kiro-wheel.0005_prize_audience" and len({m.id for m in storage.MIGRATIONS}) == len(storage.MIGRATIONS), "migration is registered after 0004 with a unique id")
+    ok(storage.MIGRATIONS[4].id == "kiro-wheel.0005_prize_audience" and len({m.id for m in storage.MIGRATIONS}) == len(storage.MIGRATIONS), "migration is registered after 0004 with a unique id")
     ok(logic.prize_audience({"kind": "premium", "params": {}}) == {"segments": ["paid"], "tariff_keys": []}, "a prize without a stored audience falls back to the legacy default")
     ok(storage.DEFAULT_CONFIG["trial_convert_tariff"] == "start", "config default trial_convert_tariff = start")
     await exec_("delete from ext_kiro_wheel_prizes")

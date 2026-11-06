@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "artifact": "dist/kiro-wheel-1.8.0.zip",
-  "sha256": "863137b424297941fb278461e0ad3e883220c0d5a097080bdc6fcbf2f6d7942e",
-  "version": "1.8.0"
+  "artifact": "dist/kiro-wheel-1.9.0.zip",
+  "sha256": "522ba45fd093f282ab6a601d7d2f55d3f247c70c3a143482dc298f12ddc7e2ec",
+  "version": "1.9.0"
 }
