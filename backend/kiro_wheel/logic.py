@@ -245,6 +245,13 @@ def clean_config(body: dict[str, Any], current: dict[str, Any], tariffs: Any = N
     ):
         if key in body:
             data[key] = bool(body[key])
+    if "banner_options" in body:
+        from .banner import clean_banner
+
+        try:
+            data["banner_options"] = clean_banner(body["banner_options"])
+        except ValueError as exc:
+            raise WheelError("invalid_banner") from exc
     if "banner_image_id" in body:
         banner = str(body["banner_image_id"] or "").strip()
         if banner and (not banner.isalnum() or len(banner) > 64):

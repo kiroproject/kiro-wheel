@@ -270,6 +270,58 @@ function ago(iso) {
   return `${Math.round(s / 86400)} дн назад`;
 }
 
+// Shared by the storefront and the admin preview.
+function bannerDefaults(theme) {
+  const full = theme.banner && theme.banner_fill;
+  return {
+    visible:true, ratio:full?"3/1":"auto", fit:full?"cover":"contain", width:100, height:140,
+    align:"center", x:50, y:50, padding:full?0:14, radius:22, border:1,
+    top:"#2a1107", bottom:"#0e0805", outline:"#f5be46", glow:true,
+    layout:"below", showText:true, showButton:true, caption:"", action:"", font:13,
+    text:"#f5be46", button:theme.btn_bg||"#ffffff", buttonText:theme.btn_text||"#1b1b1f",
+    format:"webp", resolution:1080, quality:90,
+  };
+}
+
+function paintBanner(card, options, ready) {
+  const o = options;
+  const pic = card.querySelector("img");
+  const row = card.querySelector(".kw-banner-row");
+  const text = row.querySelector("span");
+  const action = row.querySelector("button");
+  const auto = o.ratio === "auto";
+  const overlay = o.layout === "overlay";
+  const hasRow = o.layout !== "image" && (o.showText || o.showButton);
+  Object.assign(card.style,{
+    width:o.width+"%", minWidth:"0", maxWidth:"100%", justifySelf:o.align === "left"?"start":o.align==="right"?"end":"center",
+    marginLeft:o.align==="left"?"0":"auto", marginRight:o.align==="right"?"0":"auto",
+    padding:o.padding+"px", borderRadius:o.radius+"px", border:o.border+"px solid "+o.outline+"73",
+    background:"linear-gradient(165deg,"+o.top+","+o.bottom+")", gridTemplateColumns:"minmax(0,1fr)",
+    boxShadow:o.glow?"0 0 20px "+o.outline+"33":"none",
+    animation:"none", gap:hasRow&&!overlay?"8px":"0",
+  });
+  if(o.glow && ready && !matchMedia("(prefers-reduced-motion: reduce)").matches && card.animate) {
+    card.getAnimations().filter(a=>a.id==="wheel-glow").forEach(a=>a.cancel());
+    card.animate([{boxShadow:"0 0 12px "+o.outline+"26"},{boxShadow:"0 0 24px "+o.outline+"59"}],
+      {id:"wheel-glow",duration:1700,iterations:Infinity,direction:"alternate",easing:"ease-in-out"});
+  } else card.getAnimations?.().filter(a=>a.id==="wheel-glow").forEach(a=>a.cancel());
+  Object.assign(pic.style,{
+    width:"100%",maxWidth:"none",maxHeight:"none",minWidth:"0",height:o.ratio==="fixed"?o.height+"px":"auto",
+    aspectRatio:auto||o.ratio==="fixed"?"auto":o.ratio,objectFit:o.fit,
+    objectPosition:o.x+"% "+o.y+"%",filter:"none",gridArea:"1/1",alignSelf:"center",
+  });
+  Object.assign(row.style,{
+    display:hasRow?"flex":"none", flexWrap:"wrap", gap:"6px",boxSizing:"border-box",
+    gridArea:overlay?"1/1":"2/1",alignSelf:"end",position:"relative",minWidth:"0",
+    padding:overlay?"24px 12px 10px":o.padding<8?"4px 10px 10px":"0",
+    background:overlay?"linear-gradient(transparent,rgba(0,0,0,.82))":"transparent",
+  });
+  Object.assign(text.style,{display:o.showText?"block":"none",flex:"1 1 88px",overflowWrap:"anywhere",
+    color:o.text,fontSize:o.font+"px",opacity:"1"});
+  Object.assign(action.style,{display:o.showButton?"block":"none",maxWidth:"100%",whiteSpace:"normal",
+    overflowWrap:"anywhere",padding:"9px min(12px, 5%)",background:o.button,color:o.buttonText});
+}
+
 function themeVars(t = {}) {
   const v = (k, d) => esc(t[k] || d);
   return `--g1:${v("bg_from", "#ff3b1d")};--g2:${v("bg_to", "#f7821b")};--kt:${v("text_color", "#ffffff")};` +
@@ -1100,7 +1152,7 @@ function mountHomeCard(target, props) {
       installNavIcon(d.title);
       if (st.disposed) return;
       // The banner is registered on several home points; only the first one in the page is shown.
-      if (!d.enabled || !d.prizes.length || document.querySelector(".kw-home-root") !== root) {
+      if (!d.enabled || d.theme?.banner_options?.visible === false || !d.prizes.length || document.querySelector(".kw-home-root") !== root) {
         collapseSlot(target);
         return;
       }
@@ -1125,6 +1177,16 @@ function mountHomeCard(target, props) {
         <div class="kw-banner-row"><span class="kw-banner-text">${esc(text)}</span>
         <button type="button">${d.pending ? "Забрать" : s.can_spin ? "Крутить" : "Открыть"}</button></div>`;
       const pic = card.querySelector("img");
+      const options = d.theme.banner_options;
+      if (options && Object.keys(options).length) {
+        const o = {...bannerDefaults(d.theme), ...options};
+        card.classList.remove("fill");
+        if (s.can_spin && !d.pending) {
+          if (o.caption && !d.daily?.can_claim) card.querySelector(".kw-banner-text").textContent = o.caption;
+          if (o.action) card.querySelector("button").textContent = o.action;
+        }
+        paintBanner(card,o,ready);
+      }
       // A removed or unreachable custom banner falls back to the built-in logo.
       pic.addEventListener("error", () => {
         if (pic.src !== LOGO_SRC) {

@@ -52,6 +52,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "tile_enabled": False,
     "banner_image_id": "",
     "banner_fill": False,
+    "banner_options": {},
     "tile_bg": "#ffffff",
     # daily login calendar: replaces the automatic free spin of the day when enabled
     "daily_enabled": False,

@@ -190,6 +190,7 @@ def _theme(config: dict[str, Any]) -> dict[str, Any]:
     theme["tile_enabled"] = bool(config["tile_enabled"])
     banner = str(config.get("banner_image_id") or "")
     theme["banner"] = f"{USER}/img/{banner}" if banner else None
+    theme["banner_options"] = config.get("banner_options", {})
     theme["banner_fill"] = bool(config.get("banner_fill"))
     return theme
 
@@ -1045,7 +1046,7 @@ async def _view_policy(context: UserContext, view_id: str) -> bool:
 
 class KiroWheelPlugin(Plugin):
     name = PLUGIN_ID
-    version = "1.9.0"
+    version = "1.10.0"
     plugin_api_min_version = 1
     plugin_api_max_version = 1
 

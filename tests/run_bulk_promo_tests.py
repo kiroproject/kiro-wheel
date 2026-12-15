@@ -415,7 +415,21 @@ def smoke_real_package() -> None:
     spec.loader.exec_module(real)
 
     plugin = real.plugin
-    ok(plugin.version == "1.9.0", "KiroWheelPlugin.version is 1.9.0")
+    ok(plugin.version == "1.10.0", "KiroWheelPlugin.version is 1.10.0")
+    defaults = sys.modules["kiro_wheel_real.storage"].DEFAULT_CONFIG
+    options = {"width": 85, "ratio": "16/9", "format": "jpeg", "visible": False, "top": "#ffffff"}
+    saved = real.clean_config({"banner_options": options}, defaults)
+    ok(real._theme(saved)["banner_options"] == options, "banner options reach the public theme")
+    ok(real.clean_config({"enabled": True}, saved)["banner_options"] == options, "unrelated changes preserve banner")
+    ok(real._theme(defaults)["banner_options"] == {}, "old banners keep original rendering")
+    for bad in [{"width": 101}, {"quality": 0}, {"height": True}, {"visible": "false"},
+                {"ratio": "bad"}, {"top": "url(x)"}, {"format": "svg"}, {"action": "x"*33}, {"unknown": 1}]:
+        try:
+            real.clean_config({"banner_options": bad}, defaults)
+        except real.WheelError as exc:
+            ok(exc.code == "invalid_banner", f"rejected invalid banner {bad}")
+        else:
+            raise AssertionError(bad)
     ctx = SimpleNamespace(require_session_factory=lambda: None)
     plugin.setup(ctx)
     ok(subscriptions and subscriptions[0][0] == "promo_code.applied", "setup() subscribes to promo_code.applied")
