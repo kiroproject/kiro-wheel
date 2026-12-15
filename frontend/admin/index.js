@@ -126,7 +126,7 @@ const STYLE = `
 .kwa .kwa-switch input:focus-visible+span{outline:2px solid var(--admin-ring)}
 .kwa .kwa-heading{display:grid;gap:3px;padding:16px 18px;background:var(--admin-bg);border-bottom:1px solid var(--admin-border)}
 .kwa .kwa-heading small,.kwa [data-size],.kwa [data-upload-note],.kwa .kwa-save span{font-size:12px;color:var(--admin-muted)}
-.kwa .kwa-save{margin:0;position:sticky;bottom:0;background:var(--admin-card-bg);padding:12px 16px;border:1px solid var(--admin-border);border-radius:12px;align-items:center;justify-content:space-between;z-index:3}
+.kwa .kwa-save{align-items:center;justify-content:space-between}
 .kwa .kwa-banner-box{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start;container-type:normal}
 .kwa .kwa-banner-box aside{position:sticky;top:12px;min-width:0}
 .kwa .kwa-stage{padding:18px 0;display:grid;justify-items:center;grid-template-columns:minmax(0,1fr);overflow:hidden;background:var(--admin-bg);border-radius:10px}

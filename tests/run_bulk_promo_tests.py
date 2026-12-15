@@ -415,7 +415,7 @@ def smoke_real_package() -> None:
     spec.loader.exec_module(real)
 
     plugin = real.plugin
-    ok(plugin.version == "1.10.0", "KiroWheelPlugin.version is 1.10.0")
+    ok(plugin.version == "1.10.1", "KiroWheelPlugin.version is 1.10.1")
     defaults = sys.modules["kiro_wheel_real.storage"].DEFAULT_CONFIG
     options = {"width": 85, "ratio": "16/9", "format": "jpeg", "visible": False, "top": "#ffffff"}
     saved = real.clean_config({"banner_options": options}, defaults)
