@@ -1,29 +1,14 @@
 # KIRO Wheel — колесо удачи для Remnawave Minishop
 
-> [!TIP]
-> **Плагин работает в [kirovpn](https://app.kiroproject.online/?campaign=gh_wheel&utm_source=github&utm_medium=readme&utm_campaign=kiro-wheel).** Посмотрите колесо удачи вживую в Telegram-боте [@kirovpnapp](https://t.me/kirovpnapp?start=gh_wheel).
-
 [![KIRO Wheel](docs/cover.webp)](docs/cover.webp)
 
 **KIRO Wheel** — плагин для [Remnawave Minishop](https://github.com/3252a8/remnawave-minishop), который добавляет в кабинет клиента колесо удачи и календарь ежедневных наград. Клиенты заходят каждый день за билетиками, получают дополнительные вращения за оплату и выигрывают дни подписки, трафик, скидки, деньги на баланс и подарочные коды. Всё настраивается в админке Minishop, без правок кода и без перезапуска бота.
 
-Версия **1.11.0** · публикатор `kiroproject` · Minishop **3.8.0 и новее** (Plugin API v1, проверено на 3.8.0 и 3.9.0)
-
-<p align="center">
-  <a href="https://t.me/kirovpnapp?start=gh_wheel">
-    <img src="docs/marmelad-banner.gif" alt="kirovpn: Telegram-бот и мини-приложение" width="100%">
-  </a>
-</p>
-
-[Настройки баннера](docs/screenshots/banner-settings.png) · [Три графических варианта](docs/screenshots/banner-examples.png)
-
-[Палитра на компьютере](docs/screenshots/colors.png) · [На телефоне](docs/screenshots/colors-mobile.png)
+Версия **1.11.0** · публикатор `kiroproject` · Minishop **3.8.0 и новее** (Plugin API v1, проверено на 3.8.0 и 3.9.0) · [Описание релиза 1.11.0](.github/releases/1.11.0.md)
 
 ## Нативная карточка на главной
 
 В настройках плагина откройте «Баннер» → «Компоновка» → «Нативная карточка» и сохраните. Карточка наследует тему магазина. Нажатие открывает колесо. Приоритет подписи — незабранный приз, ежедневная награда, доступные вращения или время ожидания. Для доступных вращений можно задать свой текст. При возврате к графическому баннеру прежнее изображение и параметры снова доступны.
-
-![Состояния нативной карточки](docs/screenshots/native-wheel.png)
 
 ## Возможности
 
@@ -45,23 +30,27 @@
 * **Понятные причины отказа** — заблокированный аккаунт или отсутствующий профиль игрок видит сразу, с объяснением, а не общим «Доступ ограничен».
 * **Надёжная работа** — выдача наград идемпотентна (двойной тап и повторный запрос не дублируют приз), лимит накопленных билетиков, сутки считаются по настраиваемому часовому поясу.
 
+## About
+
+KIRO Wheel — плагин для Remnawave Minishop с колесом призов и ежедневными наградами. Поддерживает настраиваемые баннеры, нативную карточку на главной, гибкие правила выдачи призов и инструменты управления для администратора.
+
+#kiro-wheel #remnawave-minishop #minishop-plugin #wheel-of-fortune #loyalty
+
 ## Скриншоты
 
-[![Обзор](docs/overview.webp)](docs/overview.webp)
+### Кабинет клиента
 
-| Календарь наград | Колесо | Выигрыш |
+| Нативная карточка на главной | Календарь наград | Колесо и приз |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/daily-calendar.webp" width="250" alt="Календарь ежедневных наград"> | <img src="docs/screenshots/wheel.webp" width="250" alt="Колесо удачи"> | <img src="docs/screenshots/prize.webp" width="250" alt="Окно выигрыша"> |
+| <img src="docs/screenshots/native-wheel.png" width="230" alt="Нативная карточка колеса удачи на главной"> | <img src="docs/screenshots/daily-calendar.webp" width="230" alt="Календарь ежедневных наград"> | <img src="docs/screenshots/wheel.webp" width="230" alt="Колесо удачи и призы"> |
 
-| Каталог призов | Баннер на главной |
+### Настройки и оформление
+
+| Палитра на компьютере | Палитра на телефоне |
 | :---: | :---: |
-| <img src="docs/screenshots/prizes.webp" width="250" alt="Что можно выиграть"> | <img src="docs/screenshots/home-banner.webp" width="420" alt="Баннер колеса на главной"> |
+| <img src="docs/screenshots/colors.png" width="500" alt="Компактные настройки цветов на компьютере"> | <img src="docs/screenshots/colors-mobile.png" width="250" alt="Настройки цветов на телефоне"> |
 
-**Админка**
-
-[![Настройки](docs/screenshots/admin-settings.webp)](docs/screenshots/admin-settings.webp)
-
-[![Призы](docs/screenshots/admin-prizes.webp)](docs/screenshots/admin-prizes.webp)
+[Настройки плагина](docs/screenshots/admin-settings.webp) · [Настройка призов](docs/screenshots/admin-prizes.webp)
 
 ## Как это работает
 
