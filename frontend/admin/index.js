@@ -89,7 +89,7 @@ const STYLE = `
 .kwa select option,.kwa select optgroup{background-color:var(--panel-2,var(--panel,#1f2430));color:var(--text)}
 .kwa input[type=checkbox]{accent-color:var(--accent);box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;
   flex:none;margin:0;padding:0}
-.kwa input[type=color]{padding:2px;height:36px;width:64px}
+
 .kwa textarea{min-height:54px;resize:vertical}
 .kwa-btn:not(.admin-btn){border:1px solid var(--border);background:transparent;color:var(--text);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
 .kwa-primary:not(.admin-btn){background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
@@ -120,7 +120,7 @@ const STYLE = `
 .kwa .admin-setting{gap:12px;padding:12px 18px}
 .kwa .admin-setting-meta strong,.kwa .kwa-heading strong{color:var(--admin-text);font-size:13px;font-weight:550}
 .kwa .admin-setting-control>.input{width:100%;min-width:0;box-sizing:border-box;font-size:13px}
-.kwa .admin-setting-control>input[type=color]{width:70px}
+
 .kwa .kwa-switch{position:relative;width:fit-content}
 .kwa .kwa-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:1}
 .kwa .kwa-switch input:focus-visible+span{outline:2px solid var(--admin-ring)}
@@ -144,6 +144,20 @@ const STYLE = `
 .kwa .kwa-config{container-type:inline-size}
 @container(max-width:850px){.kwa .kwa-banner-box{grid-template-columns:minmax(0,1fr)}.kwa .kwa-banner-box aside{position:static;grid-row:1}}
 @container(max-width:460px){.kwa .admin-setting:not(:has(.kwa-switch)){grid-template-columns:minmax(0,1fr);gap:6px}.kwa .admin-setting:has(.kwa-switch){grid-template-columns:1fr auto}}
+
+.kwa .kwa-colors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 12px;padding:16px 18px;border-bottom:1px solid var(--admin-border)}
+@container(max-width:780px){.kwa .kwa-colors{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:310px){.kwa .kwa-colors{grid-template-columns:1fr}}
+.kwa [data-banner-fields] .kwa-colors{grid-template-columns:repeat(auto-fill,minmax(min(138px,100%),1fr))}
+.kwa .kwa-colors:empty,.kwa .kwa-colors:not(:has(>.admin-setting:not([hidden]))){display:none}
+.kwa .kwa-colors>.admin-setting{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:7px;min-width:0;padding:0;border:0}
+.kwa .kwa-colors .admin-setting-meta strong{font-size:12px;font-weight:500;line-height:1.4}
+.kwa .kwa-colors .admin-setting-control{width:auto;flex:none}
+.kwa .kwa-chip{display:inline-flex;align-items:center;gap:9px;position:relative;box-sizing:border-box;align-self:flex-start;width:122px;max-width:100%;height:38px;padding:6px 9px;border:1px solid var(--admin-border);background:var(--admin-surface-2);border-radius:9px;color:var(--admin-text);font:500 13px/1 var(--font-mono,monospace);cursor:pointer}
+.kwa .kwa-chip::before{content:"";width:23px;height:23px;flex:none;border-radius:6px;background:var(--chip-color);box-shadow:inset 0 0 0 1px rgba(128,128,128,.34)}
+.kwa .kwa-chip:hover{border-color:var(--admin-muted)}
+.kwa .kwa-chip:focus-within{outline:2px solid var(--admin-ring);outline-offset:2px}
+.kwa .kwa-chip>input[type=color]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
 `;
 
 const BULK_AUDIENCES = [
@@ -377,6 +391,35 @@ function getOptions(form) {
   }
   return options;
 }
+function compactColors(container) {
+  for (const input of container.querySelectorAll('input[type="color"]')) {
+    if (input.closest(".kwa-chip")) continue;
+    const row = input.closest(".admin-setting");
+    if (row) {
+      let grid = row.previousElementSibling;
+      if (!grid?.classList.contains("kwa-colors")) {
+        grid = document.createElement("div");
+        grid.className = "kwa-colors";
+        row.before(grid);
+      }
+      grid.append(row);
+    }
+    const chip = document.createElement("span");
+    chip.className = "kwa-chip";
+    const code = document.createElement("span");
+    code.setAttribute("aria-hidden", "true");
+    input.before(chip);
+    chip.append(input, code);
+    const sync = () => {
+      chip.style.setProperty("--chip-color", input.value);
+      code.textContent = input.value.toUpperCase();
+    };
+    input.addEventListener("input", sync);
+    input.addEventListener("change", sync);
+    sync();
+  }
+}
+
 function settingRow(label) {
   const input=label.querySelector("input,select");
   if(!input)return;
@@ -404,7 +447,7 @@ function settingRow(label) {
     control.append(track);
     const sync=()=>track.dataset.state=input.checked?"checked":"unchecked";
     input.addEventListener("change",sync);sync();
-  } else input.classList.add("input");
+  } else if (input.type !== "color") input.classList.add("input");
 }
 
 function organize(root, form) {
@@ -436,6 +479,7 @@ function organize(root, form) {
     else node.classList.add("admin-card-body");
   }
   form.querySelectorAll("[data-banner-fields] > label").forEach(settingRow);
+  compactColors(form);
   cards.forEach((card,i)=>{
     if(i===1)return;
     card.dataset.page=["","","Призы","Билеты","Билеты","Билеты","История","Журнал"][i];
@@ -575,14 +619,14 @@ function mountSettings(target) {
           .map((v, i) => `<label>День ${i + 1}<input name="daily_reward_${i}" type="number" min="0" max="100" value="${esc(v)}"></label>`)
           .join("")}</div>
         <div style="grid-column:1/-1;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);font-weight:600">Оформление</div>
-        <label>Фон колеса: верх<input name="bg_from" type="color" value="${esc(c.bg_from)}"></label>
-        <label>Фон колеса: низ<input name="bg_to" type="color" value="${esc(c.bg_to)}"></label>
+        <label>Верх фона колеса<input name="bg_from" type="color" value="${esc(c.bg_from)}"></label>
+        <label>Низ фона колеса<input name="bg_to" type="color" value="${esc(c.bg_to)}"></label>
         <label>Текст на колесе<input name="text_color" type="color" value="${esc(c.text_color)}"></label>
-        <label>Кнопка «Крутить»: фон<input name="btn_bg" type="color" value="${esc(c.btn_bg)}"></label>
-        <label>Кнопка «Крутить»: текст<input name="btn_text" type="color" value="${esc(c.btn_text)}"></label>
-        <label>Окно выигрыша: верх<input name="win_from" type="color" value="${esc(c.win_from)}"></label>
-        <label>Окно выигрыша: низ<input name="win_to" type="color" value="${esc(c.win_to)}"></label>
-        <label>Окно выигрыша: текст<input name="win_text" type="color" value="${esc(c.win_text)}"></label>
+        <label>Фон кнопки<input name="btn_bg" type="color" value="${esc(c.btn_bg)}"></label>
+        <label>Текст кнопки<input name="btn_text" type="color" value="${esc(c.btn_text)}"></label>
+        <label>Верх окна выигрыша<input name="win_from" type="color" value="${esc(c.win_from)}"></label>
+        <label>Низ окна выигрыша<input name="win_to" type="color" value="${esc(c.win_to)}"></label>
+        <label>Текст выигрыша<input name="win_text" type="color" value="${esc(c.win_text)}"></label>
         <label class="kwa-check"><input type="checkbox" name="tile_enabled" ${c.tile_enabled ? "checked" : ""}> Подложка под картинки призов</label>
         <label>Цвет подложки<input name="tile_bg" type="color" value="${esc(c.tile_bg)}"></label>
         ${bannerEditor(c)}
@@ -786,6 +830,7 @@ function mountSettings(target) {
         preview.style.backgroundImage = draft.image;
       }
     }
+    compactColors(form);
     const syncAudience = () => {
       const paid = form.elements.a_paid;
       const tariffsBox = box.querySelector("[data-audience-paid]");
@@ -798,6 +843,7 @@ function mountSettings(target) {
     });
     form.kind.addEventListener("change", () => {
       box.querySelector("[data-params]").innerHTML = paramFields(form.kind.value, {});
+      compactColors(form);
       box.querySelector("[data-audience]").innerHTML = audienceFields(form.kind.value, null);
       syncAudience();
       keepDraft();
@@ -937,7 +983,10 @@ function mountSettings(target) {
       for(const [k,v] of Object.entries(defaults)){
         const input=form.elements["bn_"+k];
         if(input.type==="checkbox"){input.checked=v;input.dispatchEvent(new Event("change"))}
-        else input.value=v;
+        else {
+          input.value=v;
+          if(input.type==="color") input.dispatchEvent(new Event("input"));
+        }
       }
       cache.bannerChanged=true;
       form.dispatchEvent(new Event("change"));

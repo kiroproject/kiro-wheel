@@ -7,7 +7,7 @@
 
 **KIRO Wheel** — плагин для [Remnawave Minishop](https://github.com/3252a8/remnawave-minishop), который добавляет в кабинет клиента колесо удачи и календарь ежедневных наград. Клиенты заходят каждый день за билетиками, получают дополнительные вращения за оплату и выигрывают дни подписки, трафик, скидки, деньги на баланс и подарочные коды. Всё настраивается в админке Minishop, без правок кода и без перезапуска бота.
 
-Версия **1.10.1** · публикатор `kiroproject` · Minishop **3.8.0 и новее** (Plugin API v1, проверено на 3.8.0 и 3.9.0)
+Версия **1.10.2** · публикатор `kiroproject` · Minishop **3.8.0 и новее** (Plugin API v1, проверено на 3.8.0 и 3.9.0)
 
 <p align="center">
   <a href="https://t.me/kirovpnapp?start=gh_wheel">
@@ -16,6 +16,8 @@
 </p>
 
 [Настройки баннера](docs/screenshots/banner-settings.png) · [Три варианта оформления](docs/screenshots/banner-examples.png)
+
+[Палитра на компьютере](docs/screenshots/colors.png) · [На телефоне](docs/screenshots/colors-mobile.png)
 
 ## Возможности
 
