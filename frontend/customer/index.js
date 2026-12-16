@@ -40,6 +40,12 @@ const LOGO_SRC = "data:image/webp;base64,UklGRpjkAABXRUJQVlA4WAoAAAAQAAAAzwIA7wA
 const SLOT_ICON = `<svg data-kw-icon width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="14" height="15" rx="2"/><path d="M6 5V3.5A1.5 1.5 0 0 1 7.5 2h5A1.5 1.5 0 0 1 14 3.5V5"/><rect x="5.5" y="8.5" width="9" height="5" rx="1"/><path d="M8.5 8.5v5M11.5 8.5v5"/><path d="M6.5 17h7"/><path d="M17 9h2.5a1 1 0 0 1 1 1v3"/><circle cx="20.5" cy="14.5" r="1.5"/></svg>`;
 
 const STYLE = `
+.kw-home-root .kw-native{display:flex;width:100%;min-width:0;align-items:center;text-align:left;font:inherit;color:var(--text);cursor:pointer}
+.kw-home-root .kw-native span{flex:1;overflow-wrap:anywhere}
+.kw-home-root .kw-native svg:last-child{color:var(--muted)}
+.kw-home-root .kw-native:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.kw-home-root .kw-native:active{background:var(--surface-muted,var(--panel))}
+@media(hover:hover){.kw-home-root .kw-native:hover{border-color:var(--accent)}}
 .kw{display:flex;flex-direction:column;gap:14px;color:var(--text);padding-bottom:14px;width:100%;max-width:100%;min-width:0;
   box-sizing:border-box;overflow-x:hidden;contain:inline-size}
 .kw *{box-sizing:border-box}
@@ -1167,42 +1173,57 @@ function mountHomeCard(target, props) {
             ? noSpinsHint(s)
             : ERRORS[s.reason] || "";
       const ready = Boolean(d.pending || s.can_spin || (d.daily && d.daily.can_claim));
-      const card = document.createElement("div");
-      card.className = `kw-banner${ready ? " is-ready" : ""}${d.theme.banner && d.theme.banner_fill ? " fill" : ""}`;
-      card.setAttribute("style", themeVars(d.theme));
-      card.setAttribute("role", "link");
-      card.setAttribute("tabindex", "0");
-      card.setAttribute("aria-label", d.title);
-      card.innerHTML = `<img src="${esc(d.theme.banner || LOGO_SRC)}" alt="${esc(d.title)}">
-        <div class="kw-banner-row"><span class="kw-banner-text">${esc(text)}</span>
-        <button type="button">${d.pending ? "Забрать" : s.can_spin ? "Крутить" : "Открыть"}</button></div>`;
-      const pic = card.querySelector("img");
       const options = d.theme.banner_options;
-      if (options && Object.keys(options).length) {
-        const o = {...bannerDefaults(d.theme), ...options};
-        card.classList.remove("fill");
-        if (s.can_spin && !d.pending) {
-          if (o.caption && !d.daily?.can_claim) card.querySelector(".kw-banner-text").textContent = o.caption;
-          if (o.action) card.querySelector("button").textContent = o.action;
-        }
-        paintBanner(card,o,ready);
-      }
-      // A removed or unreachable custom banner falls back to the built-in logo.
-      pic.addEventListener("error", () => {
-        if (pic.src !== LOGO_SRC) {
+      if (options?.layout === "native") {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "card card-compact trial-card trial-card-head kw-native";
+        card.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="9"/><circle cx="12" cy="13" r="2"/><path d="M12 15v7m-2-9H3m11 0h7M5.7 6.7l4.9 4.9m2.8 2.8 4.9 4.9m0-12.6-4.9 4.9m-2.8 2.8-4.9 4.9"/><path d="M10 2h4l-2 5z" fill="currentColor" stroke-linejoin="round"/></svg><span><strong></strong><small></small></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+        card.querySelector("strong").textContent = d.title || "Колесо удачи";
+        const status = card.querySelector("small");
+        status.textContent = d.pending ? "Забрать приз"
+          : d.daily?.can_claim ? `Билеты за вход · +${d.daily.today_tickets}`
+          : s.can_spin && options.caption ? options.caption : text;
+        status.hidden = !status.textContent;
+        card.onclick = () => host.navigate("wheel");
+        root.append(card);
+      } else {
+        const card = document.createElement("div");
+        card.className = `kw-banner${ready ? " is-ready" : ""}${d.theme.banner && d.theme.banner_fill ? " fill" : ""}`;
+        card.setAttribute("style", themeVars(d.theme));
+        card.setAttribute("role", "link");
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("aria-label", d.title);
+        card.innerHTML = `<img src="${esc(d.theme.banner || LOGO_SRC)}" alt="${esc(d.title)}">
+          <div class="kw-banner-row"><span class="kw-banner-text">${esc(text)}</span>
+          <button type="button">${d.pending ? "Забрать" : s.can_spin ? "Крутить" : "Открыть"}</button></div>`;
+        const pic = card.querySelector("img");
+        if (options && Object.keys(options).length) {
+          const o = {...bannerDefaults(d.theme), ...options};
           card.classList.remove("fill");
-          pic.src = LOGO_SRC;
+          if (s.can_spin && !d.pending) {
+            if (o.caption && !d.daily?.can_claim) card.querySelector(".kw-banner-text").textContent = o.caption;
+            if (o.action) card.querySelector("button").textContent = o.action;
+          }
+          paintBanner(card,o,ready);
         }
-      });
-      const open = () => host.navigate("wheel");
-      card.addEventListener("click", open);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          open();
-        }
-      });
-      root.appendChild(card);
+        // A removed or unreachable custom banner falls back to the built-in logo.
+        pic.addEventListener("error", () => {
+          if (pic.src !== LOGO_SRC) {
+            card.classList.remove("fill");
+            pic.src = LOGO_SRC;
+          }
+        });
+        const open = () => host.navigate("wheel");
+        card.addEventListener("click", open);
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        });
+        root.appendChild(card);
+      }
       const layout = root.closest(".home-layout");
       if (layout) {
         ensureFlowStyle();

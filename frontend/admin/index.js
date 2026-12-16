@@ -130,6 +130,10 @@ const STYLE = `
 .kwa .kwa-banner-box{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start;container-type:normal}
 .kwa .kwa-banner-box aside{position:sticky;top:12px;min-width:0}
 .kwa .kwa-stage{padding:18px 0;display:grid;justify-items:center;grid-template-columns:minmax(0,1fr);overflow:hidden;background:var(--admin-bg);border-radius:10px}
+.kwa [data-native-preview]{display:flex;align-items:center;gap:11px;padding:14px;border:1px solid var(--border,var(--admin-border));background:var(--panel,var(--admin-card-bg));border-radius:var(--radius,12px);color:var(--text,var(--admin-text))}
+.kwa [data-native-preview] svg{flex:none;color:var(--accent,var(--admin-accent))}
+.kwa [data-native-preview] span{display:grid;flex:1;min-width:0;overflow-wrap:anywhere;gap:3px;font-size:13px;line-height:1.18}
+.kwa [data-native-preview] small,.kwa [data-native-preview] svg:last-child{color:var(--muted,var(--admin-muted));font-size:11px;line-height:1.28}
 .kwa [data-screen]{max-width:100%;min-width:0}
 .kwa [data-banner-prev]{box-sizing:border-box;display:grid;justify-items:center;overflow:hidden;position:relative;pointer-events:none}
 .kwa [data-banner-prev] img{display:block}
@@ -340,7 +344,7 @@ function paintBanner(card, options, ready) {
 
 const bannerFields = [
   ["Показ на главной", "Настройте карточку, не меняя доступ к самому колесу."],
-  ["visible","Показывать баннер"],["layout","Компоновка",{below:"Подпись снизу",overlay:"Подпись поверх",image:"Только изображение"}],
+  ["visible","Показывать баннер"],["layout","Компоновка",{below:"Подпись снизу",overlay:"Подпись поверх",image:"Только изображение",native:"Нативная карточка"}],
   ["width","Ширина карточки, %",30,100],["align","Выравнивание",{left:"Слева",center:"По центру",right:"Справа"}],
   ["ratio","Формат изображения",{auto:"Исходные пропорции","4/1":"4:1 · узкий","3/1":"3:1 · панорама","5/2":"5:2","2/1":"2:1","16/9":"16:9","4/3":"4:3","1/1":"1:1 · квадрат",fixed:"Задать высоту"}],
   ["height","Высота изображения, px",48,600],["fit","Масштабирование",{contain:"Вписать целиком",cover:"Заполнить с обрезкой",fill:"Растянуть"}],
@@ -378,7 +382,7 @@ function bannerEditor(c) {
     <button class="admin-btn" type="button" data-upload-here>Выбрать файл</button></div></section>
     <aside><div class="admin-card"><div class="admin-card-head"><h3>Предпросмотр</h3>
     <select aria-label="Ширина предпросмотра" data-preview-width><option value="360">360 px</option><option value="320">320 px</option><option value="430">430 px</option></select></div>
-    <div class="admin-card-body"><div class="kwa-stage"><div data-screen><div data-banner-prev><img alt=""><div class="kw-banner-row"><span></span><button type="button" tabindex="-1"></button></div></div></div></div>
+    <div class="admin-card-body"><div class="kwa-stage"><div data-screen><div data-native-preview hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="9"/><circle cx="12" cy="13" r="2"/><path d="M12 15v7m-2-9H3m11 0h7M5.7 6.7l4.9 4.9m2.8 2.8 4.9 4.9m0-12.6-4.9 4.9m-2.8 2.8-4.9 4.9"/><path d="M10 2h4l-2 5z" fill="currentColor" stroke-linejoin="round"/></svg><span><strong></strong><small></small></span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></div><div data-banner-prev><img alt=""><div class="kw-banner-row"><span></span><button type="button" tabindex="-1"></button></div></div></div></div>
     <small data-size></small>
     <div class="kwa-actions"><button type="button" class="admin-btn kwa-btn" data-upload>Загрузить баннер</button>
     <button type="button" class="admin-btn kwa-btn" data-banner-clear>Вернуть логотип</button></div>
@@ -936,7 +940,12 @@ function mountSettings(target) {
     const defaults=bannerDefaults(st.data.config);
     const save=root.querySelector("[data-save-config]");
     const reset=q("[data-reset-banner]");
+    const nativePreview=q("[data-native-preview]");
     function measure(){
+      if(!nativePreview.hidden){
+        q("[data-size]").textContent=(form.bn_visible.checked?"":"Скрыт на главной · ")+"Цвета и размеры задаёт тема магазина. Изображение и его настройки сохраняются.";
+        return;
+      }
       if(!prev.offsetWidth)return;
       q("[data-size]").textContent=(form.bn_visible.checked?"":"Скрыт на главной · ")+
         "Карточка "+prev.offsetWidth+" × "+prev.offsetHeight+" px · изображение "+pic.offsetWidth+" × "+pic.offsetHeight+" px";
@@ -947,9 +956,27 @@ function mountSettings(target) {
       const o=getOptions(form);
       const id=form.banner_image_id.value;
       const src=id?BANNER_URL+id:LOGO_SRC;
+      const native=o.layout==="native";
+      nativePreview.hidden=!native;
+      prev.hidden=native;
+      q("[data-upload-here]").parentElement.hidden=native;
+      q("[data-upload]").parentElement.hidden=native;
+      note.hidden=native;
+      q("[data-screen]").style.width=q("[data-preview-width]").value+"px";
+      for(const heading of form.querySelectorAll("[data-banner-fields] .kwa-heading"))heading.hidden=native;
+      for(const input of form.querySelectorAll("[data-banner-fields] [name^=bn_]")){
+        const hide=native && !["bn_visible","bn_layout","bn_caption"].includes(input.name);
+        input.closest(".admin-setting").hidden=hide;
+        if(hide && !input.validity.valid)input.value=defaults[input.name.slice(3)];
+      }
+      if(native){
+        nativePreview.querySelector("strong").textContent=form.elements.title.value || "Колесо удачи";
+        nativePreview.querySelector("small").textContent=o.caption || "Доступно вращений: 1";
+        measure();
+        return;
+      }
       if(pic.getAttribute("src")!==src)pic.src=src;
       q("[data-banner-clear]").hidden=!id;
-      q("[data-screen]").style.width=q("[data-preview-width]").value+"px";
       prev.querySelector("span").textContent=o.caption||"Доступно вращений: 1";
       prev.querySelector("button").textContent=o.action||"Крутить";
       for(const [key,hide] of Object.entries({height:o.ratio!=="fixed",quality:o.format==="png",align:o.width===100,
@@ -976,7 +1003,7 @@ function mountSettings(target) {
     form.addEventListener("preview",preview);
     for(const type of ["input","change"])form.addEventListener(type,e=>{
       if(e.target.name?.startsWith("bn_"))cache.bannerChanged=true;
-      else if(e.target.name && !["btn_bg","btn_text"].includes(e.target.name))return;
+      else if(e.target.name && !["btn_bg","btn_text","title"].includes(e.target.name))return;
       preview();
     });
     reset.onclick=()=>{

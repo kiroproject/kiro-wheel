@@ -4,7 +4,7 @@ CHOICES = {
     "ratio": ("auto", "4/1", "3/1", "5/2", "2/1", "16/9", "4/3", "1/1", "fixed"),
     "fit": ("cover", "contain", "fill"),
     "align": ("left", "center", "right"),
-    "layout": ("below", "overlay", "image"),
+    "layout": ("below", "overlay", "image", "native"),
     "format": ("webp", "png", "jpeg"),
 }
 LIMITS = {
